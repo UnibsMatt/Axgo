@@ -1,7 +1,7 @@
 # Training worker image (Celery + PyTorch + Anomalib + ONNX). Build context: repository root.
 #
 # CPU (default):  TORCH_INDEX_URL=https://download.pytorch.org/whl/cpu    ONNXRUNTIME_PACKAGE=onnxruntime
-# NVIDIA GPU:     TORCH_INDEX_URL=https://download.pytorch.org/whl/cu126  ONNXRUNTIME_PACKAGE=onnxruntime-gpu
+# NVIDIA GPU:     TORCH_INDEX_URL=https://download.pytorch.org/whl/cu132  ONNXRUNTIME_PACKAGE=onnxruntime-gpu
 # PyTorch CUDA wheels bundle the CUDA runtime: only the host NVIDIA driver + NVIDIA Container Toolkit are needed.
 FROM python:3.11-slim
 
@@ -17,7 +17,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     SHARED_DIR=/app/shared \
     TORCH_HOME=/data/cache/torch \
     HF_HOME=/data/cache/huggingface \
-    MPLCONFIGDIR=/tmp/matplotlib
+    MPLCONFIGDIR=/tmp/matplotlib \
+    PYTORCH_NVML_BASED_CUDA_CHECK=1
 
 RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*

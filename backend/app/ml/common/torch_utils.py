@@ -121,9 +121,27 @@ def build_scheduler(name: str, optimizer, epochs: int):
     return None
 
 
+def safe_num_workers(num_workers: int) -> int:
+    """DataLoader worker count usable from the current process.
+
+    Daemonic processes (e.g. Celery prefork children) may not start child processes, so multi-process
+    data loading would crash with "daemonic processes are not allowed to have children". The Celery task
+    clears the flag (app/workers/tasks.py); this is the safety net if a job runs in a daemon anyway.
+    """
+    import logging
+    import multiprocessing
+
+    if num_workers > 0 and multiprocessing.current_process().daemon:
+        logging.getLogger(__name__).warning(
+            "Running in a daemonic process: using num_workers=0 instead of %d", num_workers)
+        return 0
+    return num_workers
+
+
 def make_loader(dataset: Dataset, batch_size: int, shuffle: bool, num_workers: int, device: str):
     from torch.utils.data import DataLoader
 
+    num_workers = safe_num_workers(num_workers)
     return DataLoader(
         dataset,
         batch_size=batch_size,

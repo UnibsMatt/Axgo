@@ -5,7 +5,7 @@ services:
   worker:
     build:
       args:
-        TORCH_INDEX_URL: https://download.pytorch.org/whl/cu126
+        TORCH_INDEX_URL: https://download.pytorch.org/whl/cu132
         ONNXRUNTIME_PACKAGE: onnxruntime-gpu
     image: vision-platform-worker:gpu
     environment:

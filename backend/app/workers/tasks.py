@@ -9,7 +9,14 @@
 from __future__ import annotations
 
 import logging
+import multiprocessing
+import os
 import signal
+
+# Every job runs in a child forked from the Celery main process. A plain torch.cuda.is_available() in the
+# main process (hardware probe / heartbeat) calls cudaGetDeviceCount, which "poisons" all later forks:
+# children then fail with "Cannot re-initialize CUDA in forked subprocess". The NVML-based check is fork-safe.
+os.environ.setdefault("PYTORCH_NVML_BASED_CUDA_CHECK", "1")
 
 from celery.signals import worker_ready, worker_shutdown
 
@@ -34,14 +41,25 @@ def _on_sigterm(signum, frame):  # pragma: no cover - signal path
     raise _Terminated(143)
 
 
+def _allow_child_processes() -> None:
+    """Prefork pool children are daemonic, and daemons may not start processes, which breaks PyTorch
+    DataLoader(num_workers>0). Safe to clear here: each child runs exactly one job
+    (worker_max_tasks_per_child=1) and DataLoader workers exit by themselves when their parent dies."""
+    proc = multiprocessing.current_process()
+    if proc.daemon:
+        proc._config["daemon"] = False  # noqa: SLF001 - public setter refuses once the process has started
+
+
 @celery_app.task(name=TASK_NAME, bind=True, max_retries=None, acks_late=True)
 def run_job(self, job_id: str) -> None:
+    _allow_child_processes()
     previous = signal.getsignal(signal.SIGTERM)
     try:
         signal.signal(signal.SIGTERM, _on_sigterm)
     except ValueError:  # not in main thread (e.g. solo/threads pool)
         previous = None
     try:
+        _check_cuda_fork_state()
         JobRunner(get_container()).run(job_id, blocking_gpu_wait=False)
     except DeviceBusy as exc:
         logger.info("Job %s waiting for GPU: %s", job_id, exc)
@@ -49,6 +67,17 @@ def run_job(self, job_id: str) -> None:
     finally:
         if previous is not None:
             signal.signal(signal.SIGTERM, previous)
+
+
+def _check_cuda_fork_state() -> None:
+    """Explain loudly if this forked child cannot use CUDA (the job then fails and is recorded by the runner)."""
+    import sys
+
+    torch_mod = sys.modules.get("torch")
+    if torch_mod is not None and torch_mod.cuda._is_in_bad_fork():  # noqa: SLF001
+        logger.error("This worker process was forked after the Celery main process touched CUDA, so GPU jobs "
+                     "will fail. Keep CUDA calls out of the main process (PYTORCH_NVML_BASED_CUDA_CHECK=1, "
+                     "no torch.cuda.* in heartbeats/signals).")
 
 
 @worker_ready.connect

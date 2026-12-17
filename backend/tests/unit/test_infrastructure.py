@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import os
 import zipfile
 
 import numpy as np
@@ -144,3 +145,69 @@ def test_metrics():
     assert f1 == 1.0 and 0.2 < t <= 0.8
     seg = segmentation_metrics(np.array([[8, 2], [0, 10]]), ["bg", "fg"])
     assert seg["pixel_accuracy"] == 0.9 and abs(seg["per_class"]["fg"]["iou"] - 10 / 12) < 1e-9
+
+
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="fork() not available on this platform")
+def test_db_pool_not_shared_after_fork(tmp_path):
+    """Celery prefork children must not reuse the parent's pooled DB connections."""
+    from sqlalchemy import text
+
+    from app.infrastructure.database import Database
+
+    db = Database(f"sqlite:///{tmp_path / 'fork.db'}")
+    with db.engine.connect() as conn:
+        conn.execute(text("SELECT 1"))
+    parent_pool = db.engine.pool
+    assert parent_pool.checkedin() == 1
+    r, w = os.pipe()
+    pid = os.fork()
+    if pid == 0:  # child: inherited pool must have been replaced
+        ok = db.engine.pool is not parent_pool and db.engine.pool.checkedin() == 0
+        os.write(w, b"1" if ok else b"0")
+        os._exit(0)
+    os.waitpid(pid, 0)
+    assert os.read(r, 1) == b"1"
+    assert db.engine.pool is parent_pool and parent_pool.checkedin() == 1  # parent untouched
+
+
+def test_safe_num_workers_in_daemon(monkeypatch):
+    import multiprocessing
+
+    from app.ml.common.torch_utils import safe_num_workers
+
+    assert safe_num_workers(2) == (0 if multiprocessing.current_process().daemon else 2)
+    monkeypatch.setattr(multiprocessing, "current_process", lambda: type("P", (), {"daemon": True})())
+    assert safe_num_workers(4) == 0 and safe_num_workers(0) == 0
+
+
+def test_cudnn_probe_never_initializes_cuda():
+    """The heartbeat runs in the Celery main process: initializing CUDA there breaks every forked job."""
+    from types import SimpleNamespace
+
+    from app.infrastructure.hardware import _cudnn_version
+
+    def boom():
+        raise AssertionError("torch.backends.cudnn.version() initializes CUDA")
+
+    fake = SimpleNamespace(cuda=SimpleNamespace(is_initialized=lambda: False),
+                           backends=SimpleNamespace(cudnn=SimpleNamespace(version=boom)))
+    _cudnn_version(fake)  # must not call cudnn.version()
+    fake.cuda.is_initialized = lambda: True
+    fake.backends.cudnn.version = lambda: 91000
+    assert _cudnn_version(fake) == "91000"
+
+
+def test_heartbeat_deregisters_on_stop():
+    from app.infrastructure.workers import HeartbeatThread, MemoryWorkerRegistry
+
+    reg = MemoryWorkerRegistry()
+    hb = HeartbeatThread(reg, "w1", 1, 0.05, active_jobs=lambda: [])
+    hb.start()
+    for _ in range(100):
+        if reg.list():
+            break
+        import time
+        time.sleep(0.05)
+    assert [w["name"] for w in reg.list()] == ["w1"]
+    hb.stop()
+    assert reg.list() == []

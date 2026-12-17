@@ -15,7 +15,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from app.ml.anomaly.dataset import AnomalibFolderAdapter, make_anomaly_splits
-from app.ml.common.torch_utils import release_memory, resolve_device, seed_everything
+from app.ml.common.torch_utils import release_memory, resolve_device, safe_num_workers, seed_everything
 from app.ml.contracts import (
     EvaluationReport,
     Evaluator,
@@ -161,7 +161,7 @@ class AnomalibTrainer(Trainer):
             "name": "vision_platform", "root": str(layout["root"]), "normal_dir": layout["normal_dir"],
             "abnormal_dir": layout["abnormal_dir"], "normal_test_dir": layout["normal_test_dir"],
             "mask_dir": layout["mask_dir"], "train_batch_size": cfg.batch_size, "eval_batch_size": cfg.batch_size,
-            "num_workers": cfg.num_workers if device != "cpu" else 0, "test_split_mode": "from_dir",
+            "num_workers": safe_num_workers(cfg.num_workers) if device != "cpu" else 0, "test_split_mode": "from_dir",
             "val_split_mode": "same_as_test", "seed": cfg.seed,
         }
         datamodule = Folder(**{k: v for k, v in dm_kwargs.items() if k in folder_params})

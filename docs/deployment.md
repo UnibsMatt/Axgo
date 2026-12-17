@@ -42,8 +42,10 @@ docker compose -f docker-compose.yml -f docker-compose.gpu.yml up --build -d
 docker compose logs worker | grep check_gpu     # startup diagnostics
 docker compose exec worker python scripts/check_gpu.py
 ```
-The override rebuilds only the worker with CUDA PyTorch wheels (`TORCH_INDEX_URL=.../cu126`, which bundle the CUDA
+The override rebuilds only the worker with CUDA PyTorch wheels (`TORCH_INDEX_URL=.../cu132`, which bundle the CUDA
 runtime) and `onnxruntime-gpu`, and reserves the GPUs for it. The frontend, backend and databases never get GPU access.
+CUDA 13.x wheels need a host driver >= 580 (Windows/WSL2: a current Game Ready/Studio driver). For older drivers pick
+an older index, e.g. `TORCH_INDEX_URL=https://download.pytorch.org/whl/cu126` with `TORCH_VERSION="==2.14.1"`.
 
 GPU scheduling knobs (`.env`): `WORKER_CONCURRENCY` (parallel jobs per worker container), `GPU_JOBS_PER_DEVICE`
 (jobs sharing one GPU), `GPU_MIN_FREE_MB` (free VRAM required to start), `NVIDIA_VISIBLE_DEVICES`.

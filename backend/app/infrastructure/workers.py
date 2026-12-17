@@ -40,6 +40,10 @@ class WorkerRegistry(ABC):
     @abstractmethod
     def list(self) -> list[dict[str, Any]]: ...
 
+    @abstractmethod
+    def remove(self, name: str) -> None:
+        """Deregister a worker on clean shutdown (crashed workers just go stale, then expire)."""
+
     @staticmethod
     def _status(payload: dict[str, Any]) -> dict[str, Any]:
         try:
@@ -62,6 +66,10 @@ class MemoryWorkerRegistry(WorkerRegistry):
     def list(self) -> list[dict[str, Any]]:
         with self._lock:
             return [self._status(p) for p in self._workers.values()]
+
+    def remove(self, name: str) -> None:
+        with self._lock:
+            self._workers.pop(name, None)
 
 
 class RedisWorkerRegistry(WorkerRegistry):
@@ -86,6 +94,12 @@ class RedisWorkerRegistry(WorkerRegistry):
             logger.warning("Worker registry unavailable: %s", exc)
         return sorted(out, key=lambda w: w["name"])
 
+    def remove(self, name: str) -> None:
+        try:
+            self.redis.delete(self.PREFIX + name)
+        except Exception as exc:  # pragma: no cover
+            logger.warning("Could not deregister worker %s: %s", name, exc)
+
 
 class HeartbeatThread(threading.Thread):
     def __init__(self, registry: WorkerRegistry, name: str, concurrency: int, interval: float,
@@ -93,18 +107,21 @@ class HeartbeatThread(threading.Thread):
         super().__init__(daemon=True, name="worker-heartbeat")
         self.registry, self.worker_name, self.concurrency = registry, name, concurrency
         self.interval, self.active_jobs = interval, active_jobs
-        self._stop = threading.Event()
+        self._stop_event = threading.Event()
 
     def run(self) -> None:
-        while not self._stop.is_set():
+        while not self._stop_event.is_set():
             try:
                 self.registry.heartbeat(build_heartbeat(self.worker_name, self.concurrency, self.active_jobs()))
             except Exception as exc:  # pragma: no cover
                 logger.warning("Heartbeat failed: %s", exc)
-            self._stop.wait(self.interval)
+            self._stop_event.wait(self.interval)
 
-    def stop(self) -> None:
-        self._stop.set()
+    def stop(self, deregister: bool = True) -> None:
+        self._stop_event.set()
+        if deregister:
+            self.join(timeout=self.interval + 1)
+            self.registry.remove(self.worker_name)
 
 
 def wait_seconds(seconds: float) -> None:  # pragma: no cover - indirection for tests

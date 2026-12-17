@@ -62,6 +62,12 @@ All components implemented and tested locally:
 Environment facts learned: torch 2.16 in .venv has NO torch.jit.trace (TorchScript exporter checks and raises
 DependencyUnavailable); anomalib 2.9.1 exports ONNX with external data (re-saved as single file); Windows MAX_PATH
 handled in LocalStorage via \?\ prefix.
+Celery prefork + max_tasks_per_child=1: the DB engine resets its pool in forked children (os.register_at_fork in
+infrastructure/database.py); never share psycopg2 connections across fork. GPU override uses cu132 (torch 2.16).
+Celery prefork children are daemonic: run_job clears the flag so DataLoader(num_workers>0) works (+ safe_num_workers
+fallback). NEVER touch CUDA in the Celery main process: plain torch.cuda.is_available() poisons all later forks
+("Cannot re-initialize CUDA in forked subprocess") -> worker sets PYTORCH_NVML_BASED_CUDA_CHECK=1; cuDNN version
+read from package metadata. First job always works (pool forks before worker_ready), so test >=2 GPU jobs in a row.
 
 ## Possible next steps
 - Verify full docker compose stack end-to-end (CPU, then GPU override on the RTX 3070) — see session log.

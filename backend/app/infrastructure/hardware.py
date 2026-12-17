@@ -32,6 +32,28 @@ def _cpu_model() -> str:
     return platform.processor() or platform.machine()
 
 
+def _cudnn_version(torch: Any) -> str | None:
+    """cuDNN version WITHOUT initializing CUDA.
+
+    `torch.backends.cudnn.version()` initializes the CUDA runtime. Probing from the Celery main process
+    (heartbeat) would make every job forked afterwards fail with "Cannot re-initialize CUDA in forked
+    subprocess", so it is only called when CUDA is already initialized in this process; otherwise
+    the version comes from the installed nvidia-cudnn-* wheel metadata.
+    """
+    if torch.cuda.is_initialized():
+        try:
+            return str(torch.backends.cudnn.version())
+        except Exception:  # pragma: no cover
+            return None
+    from importlib import metadata
+
+    for dist in metadata.distributions():
+        name = (dist.metadata["Name"] or "").lower()
+        if name.startswith("nvidia-cudnn"):
+            return dist.version
+    return None
+
+
 def _torch_info() -> dict[str, Any]:
     if importlib.util.find_spec("torch") is None:
         return {"installed": False, "version": None, "cuda_available": False, "cuda_version": None,
@@ -39,13 +61,13 @@ def _torch_info() -> dict[str, Any]:
     try:
         import torch
 
-        cuda = bool(torch.cuda.is_available())
+        cuda = bool(torch.cuda.is_available())  # NVML-based: does not initialize CUDA
         return {
             "installed": True,
             "version": torch.__version__,
             "cuda_available": cuda,
             "cuda_version": torch.version.cuda,
-            "cudnn_version": str(torch.backends.cudnn.version()) if cuda and torch.backends.cudnn.is_available() else None,
+            "cudnn_version": _cudnn_version(torch) if cuda else None,
         }
     except Exception as exc:  # pragma: no cover - broken installs
         return {"installed": True, "version": None, "cuda_available": False, "cuda_version": None,

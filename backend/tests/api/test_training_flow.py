@@ -111,7 +111,8 @@ def test_train_register_export_and_runtime(client, tmp_path):
 def test_cancel_and_retry(client, container):
     p, d, v = _classification_setup(client)
     job = client.post("/api/v1/training/jobs",
-                      json=_request(p, v, params={"epochs": 500, "image_size": 32, "num_workers": 0},
+                      json=_request(p, v, params={"epochs": 500, "image_size": 32, "num_workers": 0,
+                                                     "early_stopping": {"enabled": False}},
                                     export_formats=[])).json()
     wait_job(client, job["id"], statuses=("running",))
     c = client.post(f"/api/v1/training/jobs/{job['id']}/cancel").json()

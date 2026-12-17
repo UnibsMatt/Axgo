@@ -76,7 +76,7 @@ services:
     volumes:
       - storage:/data/storage
       - model-cache:/data/cache
-    shm_size: "2gb"  # PyTorch DataLoader workers use shared memory
+    shm_size: "6gb"  # PyTorch DataLoader workers use shared memory
     depends_on:
       backend: { condition: service_healthy }  # backend applies the DB migrations
       redis: { condition: service_healthy }
