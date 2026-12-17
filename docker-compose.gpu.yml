@@ -1,0 +1,20 @@
+# NVIDIA GPU override — only the training worker gets GPU access.
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up --build
+# Requires: NVIDIA driver on the host + NVIDIA Container Toolkit (see docs/deployment.md).
+services:
+  worker:
+    build:
+      args:
+        TORCH_INDEX_URL: https://download.pytorch.org/whl/cu126
+        ONNXRUNTIME_PACKAGE: onnxruntime-gpu
+    image: vision-platform-worker:gpu
+    environment:
+      NVIDIA_VISIBLE_DEVICES: ${NVIDIA_VISIBLE_DEVICES:-all}
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

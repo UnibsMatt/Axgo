@@ -1,0 +1,15 @@
+# API process + shared code (no deep-learning frameworks: they live in the worker image)
+fastapi>=0.115,<1
+uvicorn[standard]>=0.32,<1
+pydantic>=2.7,<3
+pydantic-settings>=2.4,<3
+sqlalchemy>=2.0.30,<3
+alembic>=1.13,<2
+psycopg2-binary>=2.9,<3
+redis>=5.0,<7
+celery>=5.4,<6
+psutil>=5.9
+python-multipart>=0.0.12
+pillow>=10.4
+numpy>=1.26,<3
+jsonschema>=4.23,<5

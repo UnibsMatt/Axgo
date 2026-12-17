@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vision-platform.local/schemas/training-config/1.0.json",
+  "title": "Training Job Request",
+  "description": "Envelope for a training job. 'params' is validated by the selected model adapter against the JSON schema it publishes at GET /api/v1/models/registry/{family}/{name}.",
+  "type": "object",
+  "required": ["project_id", "dataset_version_id", "family", "architecture", "params"],
+  "properties": {
+    "project_id": { "type": "string" },
+    "dataset_version_id": { "type": "string" },
+    "family": { "type": "string", "enum": ["classification", "anomaly", "segmentation"] },
+    "architecture": { "type": "string" },
+    "name": { "type": "string", "description": "Model name used in the registry; defaults to the architecture" },
+    "params": { "type": "object", "description": "Adapter-specific parameters" },
+    "hardware": {
+      "type": "object",
+      "properties": {
+        "device": { "type": "string", "pattern": "^(auto|cpu|cuda(:[0-9]+)?)$", "default": "auto" }
+      }
+    },
+    "export_formats": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Formats exported automatically after successful training"
+    }
+  }
+}

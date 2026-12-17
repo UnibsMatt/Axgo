@@ -1,0 +1,100 @@
+# Vision Platform — CPU deployment:      docker compose up --build
+# NVIDIA GPU deployment:                 docker compose -f docker-compose.yml -f docker-compose.gpu.yml up --build
+# Configuration comes from .env (copy .env.example). No credentials are hardcoded here.
+name: vision-platform
+
+x-app-env: &app-env
+  DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-vision}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-vision}
+  REDIS_URL: redis://redis:6379/0
+  JOB_QUEUE: celery
+  EVENT_BUS: redis
+  STORAGE_ROOT: /data/storage
+  SHARED_DIR: /app/shared
+  ENVIRONMENT: ${ENVIRONMENT:-production}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  LOG_JSON: ${LOG_JSON:-true}
+  API_KEY: ${API_KEY:-}
+  CORS_ORIGINS: ${CORS_ORIGINS:-["http://localhost:8080","http://localhost:5173"]}
+  MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-200}
+  GPU_MIN_FREE_MB: ${GPU_MIN_FREE_MB:-1024}
+  GPU_JOBS_PER_DEVICE: ${GPU_JOBS_PER_DEVICE:-1}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-vision}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-vision}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--save", "60", "1000"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    image: vision-platform-backend:latest
+    environment: *app-env
+    volumes:
+      - storage:/data/storage
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      dockerfile: worker/Dockerfile
+      args:
+        TORCH_INDEX_URL: https://download.pytorch.org/whl/cpu
+        ONNXRUNTIME_PACKAGE: onnxruntime
+    image: vision-platform-worker:cpu
+    environment:
+      <<: *app-env
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-1}
+    volumes:
+      - storage:/data/storage
+      - model-cache:/data/cache
+    shm_size: "2gb"  # PyTorch DataLoader workers use shared memory
+    depends_on:
+      backend: { condition: service_healthy }  # backend applies the DB migrations
+      redis: { condition: service_healthy }
+    stop_grace_period: 60s  # lets a running job record its cancellation
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+    image: vision-platform-frontend:latest
+    ports:
+      - "${FRONTEND_PORT:-8080}:80"
+    depends_on:
+      backend: { condition: service_healthy }
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisdata:
+  storage:
+  model-cache:

@@ -1,0 +1,128 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vision-platform.local/schemas/model-manifest/1.0.json",
+  "title": "Vision Platform Model Export Manifest",
+  "description": "Describes how an exported model package must be loaded and used. Shared contract between the training backend and the vision-runtime package.",
+  "type": "object",
+  "required": [
+    "manifest_version",
+    "model_id",
+    "model_version",
+    "task",
+    "framework",
+    "architecture",
+    "export_format",
+    "model_file",
+    "input",
+    "preprocessing",
+    "outputs",
+    "postprocessing",
+    "runtime"
+  ],
+  "properties": {
+    "manifest_version": { "type": "string", "pattern": "^1\\.[0-9]+$" },
+    "model_id": { "type": "string", "minLength": 1 },
+    "model_version": { "type": "string", "minLength": 1 },
+    "name": { "type": "string" },
+    "task": { "type": "string", "enum": ["classification", "anomaly", "segmentation"] },
+    "framework": { "type": "string", "minLength": 1 },
+    "architecture": { "type": "string", "minLength": 1 },
+    "export_format": { "type": "string", "enum": ["onnx", "torchscript", "pytorch_state_dict"] },
+    "model_file": { "type": "string", "minLength": 1 },
+    "created_at": { "type": "string" },
+    "input": {
+      "type": "object",
+      "required": ["name", "shape", "dtype", "color_space"],
+      "properties": {
+        "name": { "type": "string" },
+        "shape": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": { "oneOf": [{ "type": "integer", "minimum": 1 }, { "type": "string" }] }
+        },
+        "dtype": { "type": "string", "enum": ["float32", "float16", "uint8"] },
+        "layout": { "type": "string", "enum": ["NCHW", "NHWC"], "default": "NCHW" },
+        "color_space": { "type": "string", "enum": ["RGB", "BGR", "GRAY"] },
+        "dynamic_batch": { "type": "boolean", "default": false }
+      },
+      "additionalProperties": false
+    },
+    "preprocessing": {
+      "type": "object",
+      "required": ["resize"],
+      "properties": {
+        "resize": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "type": "integer", "minimum": 1 },
+          "description": "[height, width]"
+        },
+        "resize_mode": { "type": "string", "enum": ["stretch", "letterbox", "center_crop"], "default": "stretch" },
+        "interpolation": { "type": "string", "enum": ["bilinear", "nearest", "bicubic"], "default": "bilinear" },
+        "scale": { "type": "number", "default": 0.00392156862745098, "description": "Multiplier applied to uint8 pixels before normalization" },
+        "normalization": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "required": ["mean", "std"],
+              "properties": {
+                "mean": { "type": "array", "items": { "type": "number" }, "minItems": 1, "maxItems": 3 },
+                "std": { "type": "array", "items": { "type": "number", "exclusiveMinimum": 0 }, "minItems": 1, "maxItems": 3 }
+              },
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "additionalProperties": true
+    },
+    "outputs": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name", "kind"],
+        "properties": {
+          "name": { "type": "string" },
+          "kind": {
+            "type": "string",
+            "enum": ["logits", "probabilities", "anomaly_score", "anomaly_map", "anomaly_label", "anomaly_mask", "segmentation_logits", "segmentation_mask", "features", "other"]
+          },
+          "shape": { "type": "array", "items": { "oneOf": [{ "type": "integer" }, { "type": "string" }] } },
+          "description": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "postprocessing": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": { "type": "string", "enum": ["softmax", "sigmoid", "identity", "anomaly", "segmentation_argmax", "segmentation_sigmoid"] },
+        "threshold": { "type": ["number", "null"] },
+        "top_k": { "type": "integer", "minimum": 1 },
+        "params": { "type": "object" }
+      },
+      "additionalProperties": true
+    },
+    "classes": { "type": "array", "items": { "type": "string" } },
+    "runtime": {
+      "type": "object",
+      "required": ["backend"],
+      "properties": {
+        "backend": { "type": "string", "enum": ["onnxruntime", "pytorch"] },
+        "opset": { "type": "integer" },
+        "min_runtime_version": { "type": "string" },
+        "requires": { "type": "array", "items": { "type": "string" } }
+      },
+      "additionalProperties": true
+    },
+    "training": { "type": "object", "description": "Informational: dataset version, training config, job id" },
+    "metrics": { "type": "object" },
+    "extra": { "type": "object" }
+  },
+  "additionalProperties": false
+}

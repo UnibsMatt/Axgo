@@ -1,0 +1,11 @@
+# Training worker = API requirements + ML stack.
+# torch / torchvision / onnxruntime are installed by worker/Dockerfile from the right index (CPU or CUDA);
+# they are listed here only as a reference for local (non-Docker) installs.
+-r requirements.txt
+onnx>=1.16
+onnxscript>=0.1
+anomalib>=2.0,<3
+nvidia-ml-py>=12.535
+# torch>=2.4,<3
+# torchvision>=0.19
+# onnxruntime>=1.19   (or onnxruntime-gpu on CUDA workers)

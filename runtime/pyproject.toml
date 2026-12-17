@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vision-runtime"
+version = "0.1.0"
+description = "Lightweight inference runtime for models exported by the Vision Platform (ONNX Runtime / PyTorch)."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "LicenseRef-Proprietary"
+authors = [{ name = "Vision Platform" }]
+keywords = ["computer-vision", "onnx", "inference", "anomaly-detection", "classification", "segmentation"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Topic :: Scientific/Engineering :: Image Recognition",
+]
+dependencies = [
+    "numpy>=1.23",
+    "pillow>=9.0",
+]
+
+[project.optional-dependencies]
+onnx = ["onnxruntime>=1.16"]
+onnx-gpu = ["onnxruntime-gpu>=1.16"]
+pytorch = ["torch>=2.0"]
+# torchvision is only needed to load `pytorch_state_dict` exports of torchvision architectures:
+pytorch-state-dict = ["torch>=2.0", "torchvision>=0.15"]
+visualization = []  # overlays are implemented with numpy + Pillow; kept as an extra for forward compatibility
+opencv = ["opencv-python-headless>=4.7"]
+validation = ["jsonschema>=4.0"]
+test = ["pytest>=7", "onnx>=1.14", "onnxruntime>=1.16", "jsonschema>=4.0"]
+dev = ["pytest>=7", "onnx>=1.14", "onnxruntime>=1.16", "jsonschema>=4.0", "build>=1.0"]
+
+[project.scripts]
+vision-runtime = "vision_runtime.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+vision_runtime = ["py.typed", "schemas/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["gpu: requires CUDAExecutionProvider"]

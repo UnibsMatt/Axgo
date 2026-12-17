@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vision-platform.local/schemas/dataset-snapshot/1.0.json",
+  "title": "Dataset Version Snapshot",
+  "description": "Immutable, framework-independent representation of an annotated dataset version. Training jobs consume snapshots, never live annotations.",
+  "type": "object",
+  "required": ["schema_version", "dataset_id", "version", "task", "classes", "samples"],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "dataset_id": { "type": "string" },
+    "dataset_name": { "type": "string" },
+    "project_id": { "type": "string" },
+    "version": { "type": "integer", "minimum": 1 },
+    "task": { "type": "string", "enum": ["classification", "anomaly", "segmentation"] },
+    "multi_label": { "type": "boolean", "default": false },
+    "created_at": { "type": "string" },
+    "classes": {
+      "type": "array",
+      "description": "Ordered class list. For segmentation the index is the mask pixel value.",
+      "items": {
+        "type": "object",
+        "required": ["name", "index"],
+        "properties": {
+          "name": { "type": "string" },
+          "index": { "type": "integer", "minimum": 0 },
+          "color": { "type": "string" }
+        }
+      }
+    },
+    "samples": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "image", "split"],
+        "properties": {
+          "id": { "type": "string" },
+          "image": { "type": "string", "description": "Storage key of the image" },
+          "split": { "type": "string", "enum": ["train", "val", "test", "unassigned"] },
+          "width": { "type": "integer" },
+          "height": { "type": "integer" },
+          "labels": { "type": "array", "items": { "type": "string" } },
+          "anomaly_label": { "type": ["string", "null"], "enum": ["normal", "anomalous", null] },
+          "defect_category": { "type": ["string", "null"] },
+          "mask": { "type": ["string", "null"], "description": "Storage key of a mask PNG" }
+        }
+      }
+    },
+    "stats": { "type": "object" }
+  }
+}
